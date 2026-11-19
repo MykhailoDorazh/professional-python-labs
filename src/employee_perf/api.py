@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session, sessionmaker
 
 from employee_perf import __version__
+from employee_perf.caching import StatisticsCache
 from employee_perf.database import DATABASE_URL, init_db, make_engine, make_session_factory
 from employee_perf.exceptions import (
     DepartmentNotEmptyError,
@@ -83,6 +84,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
         ],
     )
 
+    app.state.stats_cache = StatisticsCache()
+
     @app.exception_handler(HRError)
     async def hr_error_handler(_: Request, error: HRError) -> JSONResponse:
         code = next(
@@ -106,7 +109,13 @@ def get_service(session: Annotated[Session, Depends(get_session)]) -> HRService:
     return HRService(session)
 
 
+def get_cache(request: Request) -> StatisticsCache:
+    cache: StatisticsCache = request.app.state.stats_cache
+    return cache
+
+
 ServiceDep = Annotated[HRService, Depends(get_service)]
+CacheDep = Annotated[StatisticsCache, Depends(get_cache)]
 
 
 def build_router() -> APIRouter:
@@ -159,20 +168,30 @@ def build_router() -> APIRouter:
 
     @router.post("/employees", response_model=EmployeeResponse,
                  status_code=status.HTTP_201_CREATED, tags=["employees"], responses=ERRORS)
-    def create_employee(data: EmployeeCreate, hr: ServiceDep) -> Employee:
+    def create_employee(data: EmployeeCreate, hr: ServiceDep, cache: CacheDep) -> Employee:
         department = hr.get_department_by_id(data.department_id)  # 404 instead of FK error
-        return hr.hire(data.personnel_number, data.full_name, data.position, data.salary,
-                       department.code, data.hire_date)
+        employee = hr.hire(data.personnel_number, data.full_name, data.position, data.salary,
+                           department.code, data.hire_date)
+        cache.invalidate(department.id)
+        return employee
 
     @router.patch("/employees/{employee_id}", response_model=EmployeeResponse,
                   tags=["employees"], responses=ERRORS)
-    def update_employee(employee_id: int, data: EmployeeUpdate, hr: ServiceDep) -> Employee:
-        return hr.update_employee(employee_id, **data.model_dump(exclude_unset=True))
+    def update_employee(employee_id: int, data: EmployeeUpdate, hr: ServiceDep,
+                        cache: CacheDep) -> Employee:
+        before = hr.get_employee_by_id(employee_id).department_id
+        employee = hr.update_employee(employee_id, **data.model_dump(exclude_unset=True))
+        # зарплата чи переведення змінюють статистику старого і нового відділу
+        cache.invalidate(before, employee.department_id)
+        return employee
 
     @router.delete("/employees/{employee_id}", status_code=status.HTTP_204_NO_CONTENT,
                    tags=["employees"], responses=ERRORS)
-    def delete_employee(employee_id: int, hr: ServiceDep) -> None:
-        hr.fire(hr.get_employee_by_id(employee_id).personnel_number)
+    def delete_employee(employee_id: int, hr: ServiceDep, cache: CacheDep) -> None:
+        employee = hr.get_employee_by_id(employee_id)
+        department_id = employee.department_id
+        hr.fire(employee.personnel_number)
+        cache.invalidate(department_id)
 
     # ---------- departments ----------
     @router.get("/departments", response_model=list[DepartmentResponse], tags=["departments"])
@@ -196,19 +215,28 @@ def build_router() -> APIRouter:
 
     @router.get("/departments/{department_id}/statistics", response_model=DepartmentStatistics,
                 tags=["departments"], responses=ERRORS)
-    def department_statistics(department_id: int, hr: ServiceDep) -> dict[str, object]:
-        return hr.department_statistics(department_id)
+    def department_statistics(department_id: int, hr: ServiceDep,
+                              cache: CacheDep) -> dict[str, object]:
+        return cache.get(department_id, lambda: hr.department_statistics(department_id))
 
     @router.post("/departments/{department_id}/raise", response_model=RaiseResponse,
                  tags=["departments"], responses=ERRORS)
-    def raise_salaries(department_id: int, data: SalaryRaise, hr: ServiceDep) -> RaiseResponse:
+    def raise_salaries(department_id: int, data: SalaryRaise, hr: ServiceDep,
+                       cache: CacheDep) -> RaiseResponse:
         """Mass salary change in one transaction: all salaries or none."""
         department = hr.get_department_by_id(department_id)
         updated = hr.raise_salaries(department.code, data.percent)
+        cache.invalidate(department_id)
         return RaiseResponse(department_id=department_id, updated=updated,
                              payroll=hr.payroll(department.code))
 
     # ---------- reports ----------
+    @router.get("/cache", tags=["reports"])
+    def cache_info(cache: CacheDep) -> dict[str, int]:
+        s = cache.stats
+        return {"entries": len(cache), "hits": s.hits, "misses": s.misses,
+                "invalidations": s.invalidations}
+
     @router.get("/stats", response_model=SummaryResponse, tags=["reports"])
     def summary(hr: ServiceDep) -> SummaryResponse:
         return SummaryResponse(departments=hr.departments.count(),
@@ -225,13 +253,16 @@ def build_router() -> APIRouter:
         session; a Semaphore limits parallel DB reads, wait_for limits total time.
         """
         factory: sessionmaker[Session] = request.app.state.session_factory
+        cache: StatisticsCache = request.app.state.stats_cache
         semaphore = asyncio.Semaphore(STATS_CONCURRENCY)
         started = time.perf_counter()
 
         def load(department_id: int) -> StatisticsBatchItem:
             with factory() as session:
                 try:
-                    stats = HRService(session).department_statistics(department_id)
+                    hr = HRService(session)
+                    stats = cache.get(department_id,
+                                      lambda: hr.department_statistics(department_id))
                 except DepartmentNotFoundError as error:
                     return StatisticsBatchItem(department_id=department_id, ok=False,
                                                error=str(error))
