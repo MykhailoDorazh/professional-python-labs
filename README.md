@@ -1,70 +1,32 @@
-# Employee Management API
+# Employee Perf — profiling and optimization
 
 Навчальний проєкт з дисципліни «Професійний Python».
-Лабораторна робота №8, варіант 6 — асинхронний REST API обліку працівників.
+Лабораторна робота №9, варіант 6 — профілювання та оптимізація аналітики обліку
+працівників (продовження ЛР №7–8: SQLite + REST API).
 
-## Architecture
+## New modules
+
+- `analytics.py` — синтетичний набір даних (10 000 … 2 000 000 працівників),
+  baseline на Python-циклах і NumPy-версії: статистика відділів, фонд / середня /
+  максимальна зарплата, рейтинг працівників (сортування), прогноз заробітку з
+  індексацією (CPU-bound), `DepartmentStatistics` з `lru_cache` та invalidation;
+- `parallel.py` — `threading.Thread`, `ThreadPoolExecutor`, `ProcessPoolExecutor`,
+  паралельний імпорт файлів філій (I/O-bound), `SharedPayrollFund` з race condition і `Lock`;
+- `caching.py` — кеш `GET /departments/{id}/statistics` з invalidation після зміни
+  зарплати, переведення, прийняття чи звільнення працівника (`GET /cache` — статистика);
+- `profiling.py` — cProfile і tracemalloc;
+- `benchmarks/benchmark.py` — серії вимірювань (5 повторів), CSV у `benchmarks/results/`,
+  `benchmarks/plot.py` — графіки часу і speedup.
+
+## Usage
 
 ```
-HTTP client (browser, curl, EmployeeApiClient)
-        │  HTTP + JSON
-        ▼
-FastAPI (api.py) ── Pydantic (schemas.py)
-        ▼
-Service layer (services.py: HRService)
-        ▼
-Repository layer (repositories.py)
-        ▼
-SQLAlchemy ORM ── SQLite (employees.db, Alembic migrations)
-```
-
-## Installation
-
-```
-python -m venv .venv
-.venv\Scripts\activate
 python -m pip install -e ".[dev]"
-```
-
-## Run
-
-```
-python -m employee_perf.main --seed          # http://127.0.0.1:8000, демо-дані
-uvicorn employee_perf.api:app --reload       # те саме через uvicorn
-```
-
-Документація: http://127.0.0.1:8000/docs (Swagger UI), /redoc, /openapi.json.
-
-## Endpoints
-
-| Method | Path | Опис |
-|---|---|---|
-| GET | `/health` | стан сервісу |
-| GET | `/employees?department_id&position&search&min_salary&max_salary&sort_by_salary&limit&offset` | список, пошук, фільтрація |
-| GET | `/employees/{id}` | працівник |
-| POST | `/employees` | прийняти працівника |
-| PATCH | `/employees/{id}` | змінити ПІБ, посаду, зарплату, відділ, дату прийому |
-| DELETE | `/employees/{id}` | звільнити |
-| GET / POST | `/departments` | відділи |
-| GET | `/departments/{id}/employees` | працівники відділу |
-| GET | `/departments/{id}/statistics` | кількість, фонд, середня, min/max зарплата |
-| POST | `/departments/{id}/raise` | масове підвищення зарплат (одна транзакція) |
-| POST | `/departments/statistics` | статистика кількох відділів паралельно |
-| GET | `/stats` | підсумок по підприємству |
-
-## Async client
-
-```
-python -m employee_perf.external_api --concurrency 3 1 2 3 4 5 42
-python experiments\async_experiments.py
-```
-
-`EmployeeApiClient` (httpx.AsyncClient): `asyncio.Task` + `gather`, Semaphore, timeout,
-retry з exponential backoff для мережевих помилок і 429/5xx.
-
-## Tests
-
-```
+python -m employee_perf.profiling cpu
+python -m employee_perf.profiling memory
+python benchmarks\benchmark.py               # усі секції (~15 хв)
+python benchmarks\benchmark.py cpu workers   # окремі секції
+python benchmarks\plot.py
 pytest -v
 ```
 
