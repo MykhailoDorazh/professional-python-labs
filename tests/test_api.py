@@ -34,7 +34,7 @@ def seeded(client: TestClient) -> TestClient:
 
 def test_root_and_health(client: TestClient) -> None:
     assert client.get("/").status_code == 200
-    assert client.get("/health").json() == {"status": "ok", "version": "0.8.0"}
+    assert client.get("/health").json() == {"status": "ok", "version": "0.9.0"}
 
 
 def test_create_department(client: TestClient) -> None:

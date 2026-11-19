@@ -1,3 +1,3 @@
-"""Employee management REST API."""
+"""Employee management API, profiling and optimization."""
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
