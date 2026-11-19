@@ -106,7 +106,8 @@ def bench_cpu() -> None:
             times = measure(func)
             median = statistics.median(times)
             baseline = baseline or median
-            peak = peak_mb(func)
+            # tracemalloc slows the pure-Python loops ~10x: peak only up to 50 000
+            peak = peak_mb(func) if size <= 50_000 else float("nan")
             print(f"{size:>8} {name:<13}{workers!s:>3}  {fmt_runs(times):<35}"
                   f"{statistics.mean(times):7.3f}{median:8.3f}{peak:9.2f}{baseline / median:8.2f}x")
             rows.append([size, name, workers, *[round(t, 4) for t in times],
