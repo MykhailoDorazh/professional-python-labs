@@ -84,19 +84,23 @@ class EmployeeApiClient:
                     log.warning("give up %s %s after %d attempts: %r", method, url, attempt, error)
                     raise
                 delay = self.backoff * 2 ** (attempt - 1)
-                log.info("attempt %d for %s failed (%r), retry in %.2fs", attempt, url, error, delay)
+                log.info(
+                    "attempt %d for %s failed (%r), retry in %.2fs", attempt, url, error, delay
+                )
                 await asyncio.sleep(delay)
         raise RuntimeError("unreachable")  # pragma: no cover
 
     # ---------- API methods ----------
     async def get_statistics(self, department_id: int) -> dict[str, Any]:
         result: dict[str, Any] = await self.request_json(
-            "GET", f"/departments/{department_id}/statistics")
+            "GET", f"/departments/{department_id}/statistics"
+        )
         return result
 
     async def get_employees(self, department_id: int) -> list[dict[str, Any]]:
         result: list[dict[str, Any]] = await self.request_json(
-            "GET", f"/departments/{department_id}/employees")
+            "GET", f"/departments/{department_id}/employees"
+        )
         return result
 
     async def department_report(self, department_id: int) -> dict[str, Any]:
@@ -135,11 +139,15 @@ async def run(base_url: str, ids: list[int], concurrency: int) -> None:
                 print(f"  {department_id:<4}ERROR {type(result).__name__} (HTTP {status})")
                 continue
             s = result["statistics"]
-            print(f"  {department_id:<4}{s['code']:<7}{s['employees']:>5}{s['payroll']:>12}"
-                  f"{s['average_salary']:>11}{s['max_salary']:>11}  {s['highest_paid'] or '-'}")
-        print(f"{len(ids)} departments, {client.attempts} HTTP requests, "
-              f"max in flight = {client.max_in_flight} (Semaphore {concurrency}), "
-              f"{elapsed * 1000:.0f} ms")
+            print(
+                f"  {department_id:<4}{s['code']:<7}{s['employees']:>5}{s['payroll']:>12}"
+                f"{s['average_salary']:>11}{s['max_salary']:>11}  {s['highest_paid'] or '-'}"
+            )
+        print(
+            f"{len(ids)} departments, {client.attempts} HTTP requests, "
+            f"max in flight = {client.max_in_flight} (Semaphore {concurrency}), "
+            f"{elapsed * 1000:.0f} ms"
+        )
 
 
 def main(argv: list[str] | None = None) -> None:

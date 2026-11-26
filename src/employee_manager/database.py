@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -13,15 +12,13 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from employee_manager.models import Base
 
-DATABASE_URL = os.getenv("EMPLOYEE_DATABASE_URL", "sqlite:///employees.db")
-
 
 def unicode_lower(value: str | None) -> str | None:
     """SQLite's built-in lower() changes only ASCII letters ('Розробник' stays as is)."""
     return value.lower() if value is not None else None
 
 
-def make_engine(url: str = DATABASE_URL, echo: bool = False) -> Engine:
+def make_engine(url: str, echo: bool = False) -> Engine:
     """Create an engine; for SQLite turn on FOREIGN KEY enforcement and replace
     lower() (used by ILIKE) with a Unicode-aware version for Cyrillic search."""
     engine = create_engine(url, echo=echo)
@@ -42,7 +39,7 @@ def make_session_factory(engine: Engine) -> sessionmaker[Session]:
 
 
 def init_db(engine: Engine) -> None:
-    """Create all tables (used by the demo and tests; real DB uses Alembic)."""
+    """Create missing tables (development and tests; production uses Alembic)."""
     Base.metadata.create_all(engine)
 
 

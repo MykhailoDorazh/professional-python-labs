@@ -29,8 +29,9 @@ class StatisticsCache:
         self._lock = threading.Lock()  # endpoints run in a thread pool
         self.stats = CacheStats()
 
-    def get(self, department_id: int,
-            compute: Callable[[], dict[str, object]]) -> dict[str, object]:
+    def get(
+        self, department_id: int, compute: Callable[[], dict[str, object]]
+    ) -> dict[str, object]:
         now = self._clock()
         with self._lock:
             item = self._items.get(department_id)

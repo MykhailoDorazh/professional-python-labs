@@ -10,8 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validat
 
 from employee_manager.money import from_cents
 
-Salary = Annotated[Decimal, Field(ge=0, le=1_000_000, max_digits=9, decimal_places=2,
-                                  examples=["52000.00"])]
+Salary = Annotated[
+    Decimal, Field(ge=0, le=1_000_000, max_digits=9, decimal_places=2, examples=["52000.00"])
+]
 PersonnelNumber = Annotated[
     str, Field(pattern=r"^E\d{4}$", examples=["E0007"], description="E + 4 цифри")
 ]

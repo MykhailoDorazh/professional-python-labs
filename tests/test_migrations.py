@@ -9,15 +9,13 @@ from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 
-ROOT = Path(__file__).resolve().parents[1]
+from employee_manager.migrate import alembic_config
 
 
 @pytest.fixture
-def alembic_cfg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Config:
-    monkeypatch.setenv("EMPLOYEE_DATABASE_URL", f"sqlite:///{tmp_path / 'migrated.db'}")
-    cfg = Config(str(ROOT / "alembic.ini"))
-    cfg.set_main_option("script_location", str(ROOT / "migrations"))
-    return cfg
+def alembic_cfg(tmp_path: Path) -> Config:
+    """Migrations shipped inside the package (as in the Docker image)."""
+    return alembic_config(f"sqlite:///{tmp_path / 'migrated.db'}")
 
 
 def columns(db: Path, table: str) -> list[str]:
@@ -46,14 +44,16 @@ def test_existing_rows_survive_migration(alembic_cfg: Config, tmp_path: Path) ->
     db = tmp_path / "migrated.db"
     with closing(sqlite3.connect(db)) as connection, connection:
         connection.execute("INSERT INTO departments (code, name) VALUES ('IT', 'ІТ')")
-        connection.execute("INSERT INTO employees (personnel_number, full_name, position, "
-                           "salary_cents, department_id) VALUES ('E0001', 'Олена', 'Тімлід', "
-                           "9000000, 1)")
+        connection.execute(
+            "INSERT INTO employees (personnel_number, full_name, position, "
+            "salary_cents, department_id) VALUES ('E0001', 'Олена', 'Тімлід', "
+            "9000000, 1)"
+        )
     command.upgrade(alembic_cfg, "head")
     with closing(sqlite3.connect(db)) as connection:
         assert connection.execute(
-            "SELECT personnel_number, salary_cents, hire_date FROM employees").fetchone() == (
-            "E0001", 9_000_000, None)
+            "SELECT personnel_number, salary_cents, hire_date FROM employees"
+        ).fetchone() == ("E0001", 9_000_000, None)
 
 
 def test_models_match_migrations(alembic_cfg: Config) -> None:
@@ -63,5 +63,5 @@ def test_models_match_migrations(alembic_cfg: Config) -> None:
 
 
 def test_single_head() -> None:
-    script = ScriptDirectory(str(ROOT / "migrations"))
+    script = ScriptDirectory.from_config(alembic_config("sqlite://"))
     assert script.get_heads() == ["0002"]

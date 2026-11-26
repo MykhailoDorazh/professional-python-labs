@@ -8,6 +8,9 @@ from fastapi.testclient import TestClient
 
 from employee_manager.api import create_app
 from employee_manager.caching import StatisticsCache
+from employee_manager.config import Settings
+
+ADMIN = {"X-API-Key": "test-admin-key"}
 
 
 def test_hit_miss_and_ttl() -> None:
@@ -38,12 +41,22 @@ def test_invalidate_only_given_departments() -> None:
 
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(f"sqlite:///{tmp_path / 'cache.db'}")) as test_client:
+    settings = Settings(
+        database_url=f"sqlite:///{tmp_path / 'cache.db'}", app_env="test", api_key="test-admin-key"
+    )
+    with TestClient(create_app(settings)) as test_client:
         test_client.post("/departments", json={"code": "IT", "name": "Інформаційні технології"})
         test_client.post("/departments", json={"code": "HR", "name": "Персонал"})
-        test_client.post("/employees", json={"personnel_number": "E0001", "full_name": "Олена Коваль",
-                                             "position": "Тімлід", "salary": "90000",
-                                             "department_id": 1})
+        test_client.post(
+            "/employees",
+            json={
+                "personnel_number": "E0001",
+                "full_name": "Олена Коваль",
+                "position": "Тімлід",
+                "salary": "90000",
+                "department_id": 1,
+            },
+        )
         yield test_client
 
 
@@ -55,8 +68,7 @@ def payroll(client: TestClient, department_id: int) -> str:
 def test_repeated_statistics_are_served_from_cache(client: TestClient) -> None:
     payroll(client, 1)
     payroll(client, 1)
-    assert client.get("/cache").json() == {"entries": 1, "hits": 1, "misses": 1,
-                                           "invalidations": 0}
+    assert client.get("/cache").json() == {"entries": 1, "hits": 1, "misses": 1, "invalidations": 0}
 
 
 def test_salary_change_invalidates_department(client: TestClient) -> None:
@@ -75,13 +87,20 @@ def test_transfer_invalidates_both_departments(client: TestClient) -> None:
 
 def test_hire_fire_and_mass_raise_invalidate(client: TestClient) -> None:
     payroll(client, 2)
-    client.post("/employees", json={"personnel_number": "E0002", "full_name": "Марія Бондар",
-                                    "position": "HR-менеджер", "salary": "40000",
-                                    "department_id": 2})
+    client.post(
+        "/employees",
+        json={
+            "personnel_number": "E0002",
+            "full_name": "Марія Бондар",
+            "position": "HR-менеджер",
+            "salary": "40000",
+            "department_id": 2,
+        },
+    )
     assert payroll(client, 2) == "40000.00"
-    client.post("/departments/2/raise", json={"percent": "10"})
+    client.post("/departments/2/raise", json={"percent": "10"}, headers=ADMIN)
     assert payroll(client, 2) == "44000.00"
-    client.delete("/employees/2")
+    client.delete("/employees/2", headers=ADMIN)
     assert payroll(client, 2) == "0.00"
 
 

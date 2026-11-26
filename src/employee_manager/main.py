@@ -1,34 +1,49 @@
-"""Run the API server: ``python -m employee_manager.main [--seed] [--port 8000]``."""
+"""Command line entry point: ``employee-manager [serve|migrate|version]``."""
 
 from __future__ import annotations
 
 import argparse
-import os
+import logging
 
 import uvicorn
 
+from employee_manager import __version__
+from employee_manager.config import get_settings
+from employee_manager.logging_config import configure_logging
+
+log = logging.getLogger("employee_manager")
+
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Employee Management API server")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--db", default=None,
-                        help="SQLite file (EMPLOYEE_DATABASE_URL by default)")
-    parser.add_argument("--seed", action="store_true", help="fill an empty DB with demo data")
-    parser.add_argument("--reload", action="store_true")
+    parser = argparse.ArgumentParser(
+        prog="employee-manager", description="Employee management REST API"
+    )
+    sub = parser.add_subparsers(dest="command")
+    serve = sub.add_parser("serve", help="run the API server (default)")
+    serve.add_argument("--migrate", action="store_true", help="apply migrations first")
+    sub.add_parser("migrate", help="apply database migrations (alembic upgrade head)")
+    sub.add_parser("version", help="print version")
     args = parser.parse_args(argv)
-    if args.db:
-        os.environ["EMPLOYEE_DATABASE_URL"] = f"sqlite:///{args.db}"
-    if args.seed:
-        from employee_manager.seed import seed
 
-        seed(os.environ.get("EMPLOYEE_DATABASE_URL", "sqlite:///employees.db"))
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    if args.command == "version":
+        print(f"employee-manager {__version__}")
+        return
+    if args.command == "migrate" or getattr(args, "migrate", False):
+        from employee_manager.migrate import upgrade
+
+        log.info("Applying migrations to %s", settings.database_url.split("://")[0])
+        upgrade(settings.database_url)
+        if args.command == "migrate":
+            return
+    log.info("Starting %s %s (env=%s)", settings.app_name, __version__, settings.app_env)
     uvicorn.run(
         "employee_manager.api:app",
-        host=args.host,
-        port=args.port,
-        reload=args.reload,
-        use_colors=False if os.getenv("NO_COLOR") else None,  # https://no-color.org
+        host=settings.host,
+        port=settings.port,
+        log_config=None,
+        proxy_headers=True,
     )
 
 

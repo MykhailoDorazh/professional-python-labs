@@ -19,8 +19,10 @@ from employee_manager.services import HRService
 
 
 # ---------- money ----------
-@pytest.mark.parametrize(("amount", "cents"), [("0", 0), ("0.01", 1), ("52000", 5_200_000),
-                                               (Decimal("36800.50"), 3_680_050), (7, 700)])
+@pytest.mark.parametrize(
+    ("amount", "cents"),
+    [("0", 0), ("0.01", 1), ("52000", 5_200_000), (Decimal("36800.50"), 3_680_050), (7, 700)],
+)
 def test_to_cents(amount: Decimal | str | int, cents: int) -> None:
     assert to_cents(amount) == cents
 
@@ -40,7 +42,10 @@ def test_money_formatting() -> None:
 def test_create_and_read(seeded: HRService) -> None:
     employee = seeded.get_employee("e0001")
     assert (employee.full_name, employee.position, employee.salary_cents) == (
-        "Олена Коваль", "Тімлід", 9_000_000)
+        "Олена Коваль",
+        "Тімлід",
+        9_000_000,
+    )
     assert employee.department.code == "IT"
     assert employee.hire_date == date(2021, 3, 1)
     assert [e.personnel_number for e in seeded.list_employees()] == ["E0001", "E0002", "E0003"]
@@ -57,11 +62,25 @@ def test_create_and_read(seeded: HRService) -> None:
         ("E0009", "Олег", "Аналітик", "1", "SALES", DepartmentNotFoundError),
         ("E0001", "Олег", "Аналітик", "1", "IT", DuplicateEmployeeError),
     ],
-    ids=["bad-number", "empty-name", "empty-position", "negative-salary", "above-max",
-         "unknown-department", "duplicate"],
+    ids=[
+        "bad-number",
+        "empty-name",
+        "empty-position",
+        "negative-salary",
+        "above-max",
+        "unknown-department",
+        "duplicate",
+    ],
 )
-def test_hire_validation(seeded: HRService, number: str, name: str, position: str,
-                         salary: str, department: str, error: type[Exception]) -> None:
+def test_hire_validation(
+    seeded: HRService,
+    number: str,
+    name: str,
+    position: str,
+    salary: str,
+    department: str,
+    error: type[Exception],
+) -> None:
     with pytest.raises(error):
         seeded.hire(number, name, position, salary, department)
     assert seeded.employees.count() == 3  # nothing was saved
@@ -137,8 +156,13 @@ def test_aggregates_of_empty_department(seeded: HRService) -> None:
 
 def test_department_stats(seeded: HRService) -> None:
     stats = {code: rest for code, *rest in seeded.department_stats()}
-    assert stats["IT"] == ["Інформаційні технології", 2, Decimal("150000.00"),
-                           Decimal("75000.00"), Decimal("90000.00")]
+    assert stats["IT"] == [
+        "Інформаційні технології",
+        2,
+        Decimal("150000.00"),
+        Decimal("75000.00"),
+        Decimal("90000.00"),
+    ]
     assert stats["HR"][1] == 0
 
 

@@ -18,13 +18,15 @@ def department_json(request: httpx.Request) -> httpx.Response:
     department_id = int(request.url.path.split("/")[2])
     if request.url.path.endswith("/employees"):
         return httpx.Response(200, json=[{"personnel_number": "E0001"}])
-    return httpx.Response(200, json={"department_id": department_id, "employees": 1,
-                                     "payroll": "50000.00"})
+    return httpx.Response(
+        200, json={"department_id": department_id, "employees": 1, "payroll": "50000.00"}
+    )
 
 
 def make_client(handler: Handler, **kwargs: object) -> EmployeeApiClient:
-    return EmployeeApiClient("http://hr.test", transport=httpx.MockTransport(handler),
-                             backoff=0.01, **kwargs)  # type: ignore[arg-type]
+    return EmployeeApiClient(
+        "http://hr.test", transport=httpx.MockTransport(handler), backoff=0.01, **kwargs
+    )  # type: ignore[arg-type]
 
 
 async def test_department_report_uses_two_concurrent_requests() -> None:
@@ -74,8 +76,12 @@ async def test_exponential_backoff_delays(monkeypatch: pytest.MonkeyPatch) -> No
         delays.append(seconds)
 
     monkeypatch.setattr("employee_manager.external_api.asyncio.sleep", fake_sleep)
-    client = EmployeeApiClient("http://hr.test", retries=4, backoff=0.5,
-                               transport=httpx.MockTransport(lambda r: httpx.Response(502)))
+    client = EmployeeApiClient(
+        "http://hr.test",
+        retries=4,
+        backoff=0.5,
+        transport=httpx.MockTransport(lambda r: httpx.Response(502)),
+    )
     with pytest.raises(RetryableStatusError):
         await client.get_statistics(1)
     await client.__aexit__(None, None, None)
@@ -84,6 +90,7 @@ async def test_exponential_backoff_delays(monkeypatch: pytest.MonkeyPatch) -> No
 
 async def test_request_timeout_is_retried_then_raised() -> None:
     """A real local TCP server that never answers: httpx read timeout + retry."""
+
     async def hang(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         await asyncio.sleep(2)
         writer.close()
@@ -91,8 +98,9 @@ async def test_request_timeout_is_retried_then_raised() -> None:
     server = await asyncio.start_server(hang, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
     started = time.perf_counter()
-    async with EmployeeApiClient(f"http://127.0.0.1:{port}", timeout=0.1, retries=2,
-                                 backoff=0.01) as client:
+    async with EmployeeApiClient(
+        f"http://127.0.0.1:{port}", timeout=0.1, retries=2, backoff=0.01
+    ) as client:
         with pytest.raises(httpx.ReadTimeout):
             await client.get_statistics(1)
     server.close()
@@ -110,8 +118,8 @@ async def test_semaphore_limits_concurrency_and_gather_is_faster() -> None:
         results = await client.statistics_of(list(range(1, 11)))
         elapsed = time.perf_counter() - started
     assert len(results) == 10 and not any(isinstance(r, BaseException) for r in results)
-    assert client.max_in_flight == 4           # never more than the Semaphore allows
-    assert elapsed < 20 * 0.05                 # 20 requests faster than sequential 1.0 s
+    assert client.max_in_flight == 4  # never more than the Semaphore allows
+    assert elapsed < 20 * 0.05  # 20 requests faster than sequential 1.0 s
 
 
 async def test_one_failure_does_not_cancel_other_tasks() -> None:

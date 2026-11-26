@@ -22,7 +22,8 @@ class Department(Base):
     # passive_deletes="all": ORM не обнуляє department_id, видалення відділу з
     # працівниками блокує сама БД (FOREIGN KEY ... ON DELETE RESTRICT)
     employees: Mapped[list[Employee]] = relationship(
-        back_populates="department", order_by="Employee.personnel_number",
+        back_populates="department",
+        order_by="Employee.personnel_number",
         passive_deletes="all",
     )
 
@@ -54,5 +55,7 @@ class Employee(Base):
     department: Mapped[Department] = relationship(back_populates="employees")
 
     def __repr__(self) -> str:
-        return (f"Employee(personnel_number={self.personnel_number!r}, "
-                f"salary_cents={self.salary_cents})")
+        return (
+            f"Employee(personnel_number={self.personnel_number!r}, "
+            f"salary_cents={self.salary_cents})"
+        )

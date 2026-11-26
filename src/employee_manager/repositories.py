@@ -28,8 +28,7 @@ UK_ALPHABET = "абвгґдеєжзиіїйклмнопрстуфхцчшщью�
 def uk_key(text: str) -> tuple[tuple[int, int], ...]:
     """Sort key that follows the Ukrainian alphabet (А < ... < І < ... < Я)."""
     return tuple(
-        (1, UK_ALPHABET.index(ch)) if ch in UK_ALPHABET else (0, ord(ch))
-        for ch in text.lower()
+        (1, UK_ALPHABET.index(ch)) if ch in UK_ALPHABET else (0, ord(ch)) for ch in text.lower()
     )
 
 
@@ -90,38 +89,51 @@ class EmployeeRepository(SqlAlchemyRepository[Employee]):
             message = str(error.orig)
             if "UNIQUE" in message:
                 raise DuplicateEmployeeError(
-                    f"Працівник {entity.personnel_number} вже існує") from error
+                    f"Працівник {entity.personnel_number} вже існує"
+                ) from error
             if "FOREIGN KEY" in message:
                 raise DepartmentNotFoundError(
-                    f"Відділу id={entity.department_id} не існує") from error
+                    f"Відділу id={entity.department_id} не існує"
+                ) from error
             raise
 
     def get_by_number(self, personnel_number: str) -> Employee | None:
         return self.session.scalar(
-            select(Employee).where(Employee.personnel_number == personnel_number.upper()))
+            select(Employee).where(Employee.personnel_number == personnel_number.upper())
+        )
 
     def list_by_department(self, department_id: int) -> list[Employee]:
-        statement = (select(Employee).where(Employee.department_id == department_id)
-                     .order_by(Employee.personnel_number))
+        statement = (
+            select(Employee)
+            .where(Employee.department_id == department_id)
+            .order_by(Employee.personnel_number)
+        )
         return list(self.session.scalars(statement))
 
     def search(self, fragment: str) -> list[Employee]:
         # the pattern is sent as a bound parameter, not glued into SQL text
         statement = select(Employee).where(
-            Employee.full_name.ilike(f"%{fragment}%") | Employee.position.ilike(f"%{fragment}%"))
+            Employee.full_name.ilike(f"%{fragment}%") | Employee.position.ilike(f"%{fragment}%")
+        )
         # SQLite ORDER BY compares code points: 'І' (U+0406) < 'А' (U+0410),
         # so the Ukrainian alphabetical order is applied in Python.
         return sorted(self.session.scalars(statement), key=lambda e: uk_key(e.full_name))
 
-    def filter(self, *, min_salary_cents: int | None = None, position: str | None = None,
-               order_by_salary: bool = False) -> list[Employee]:
+    def filter(
+        self,
+        *,
+        min_salary_cents: int | None = None,
+        position: str | None = None,
+        order_by_salary: bool = False,
+    ) -> list[Employee]:
         statement = select(Employee)
         if min_salary_cents is not None:
             statement = statement.where(Employee.salary_cents >= min_salary_cents)
         if position is not None:
             statement = statement.where(Employee.position == position)
         statement = statement.order_by(
-            Employee.salary_cents.desc() if order_by_salary else Employee.personnel_number)
+            Employee.salary_cents.desc() if order_by_salary else Employee.personnel_number
+        )
         return list(self.session.scalars(statement))
 
     def payroll_cents(self, department_id: int | None = None) -> int:
@@ -138,8 +150,11 @@ class EmployeeRepository(SqlAlchemyRepository[Employee]):
         return None if value is None else float(value)
 
     def highest_paid(self, department_id: int | None = None) -> Employee | None:
-        statement = select(Employee).order_by(Employee.salary_cents.desc(),
-                                              Employee.personnel_number).limit(1)
+        statement = (
+            select(Employee)
+            .order_by(Employee.salary_cents.desc(), Employee.personnel_number)
+            .limit(1)
+        )
         if department_id is not None:
             statement = statement.where(Employee.department_id == department_id)
         return self.session.scalar(statement)
@@ -174,4 +189,6 @@ class EmployeeRepository(SqlAlchemyRepository[Employee]):
             .group_by(Department.id)
             .order_by(Department.code)
         )
-        return [(c, n, cnt, s, float(a), m) for c, n, cnt, s, a, m in self.session.execute(statement)]
+        return [
+            (c, n, cnt, s, float(a), m) for c, n, cnt, s, a, m in self.session.execute(statement)
+        ]

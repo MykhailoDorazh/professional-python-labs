@@ -32,12 +32,26 @@ def test_duplicate_department_code(session: Session) -> None:
 def test_employee_constraint_errors_are_translated(seeded: HRService) -> None:
     repository = EmployeeRepository(seeded.session)
     with pytest.raises(DuplicateEmployeeError, match="E0001"):
-        repository.add(Employee(personnel_number="E0001", full_name="Дублікат", position="X",
-                                salary_cents=1, department_id=1))
+        repository.add(
+            Employee(
+                personnel_number="E0001",
+                full_name="Дублікат",
+                position="X",
+                salary_cents=1,
+                department_id=1,
+            )
+        )
     seeded.session.rollback()
     with pytest.raises(DepartmentNotFoundError):
-        repository.add(Employee(personnel_number="E0009", full_name="Ніхто", position="X",
-                                salary_cents=1, department_id=999))
+        repository.add(
+            Employee(
+                personnel_number="E0009",
+                full_name="Ніхто",
+                position="X",
+                salary_cents=1,
+                department_id=999,
+            )
+        )
 
 
 def test_get_all_with_pagination(seeded: HRService) -> None:
@@ -49,7 +63,9 @@ def test_get_all_with_pagination(seeded: HRService) -> None:
 def test_list_by_department(seeded: HRService) -> None:
     it = seeded.get_department("IT")
     assert [e.personnel_number for e in seeded.employees.list_by_department(it.id)] == [
-        "E0001", "E0002"]
+        "E0001",
+        "E0002",
+    ]
     assert seeded.employees.list_by_department(seeded.get_department("HR").id) == []
 
 

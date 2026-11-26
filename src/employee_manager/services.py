@@ -59,9 +59,15 @@ class HRService:
                 raise DepartmentNotEmptyError(f"У відділі {code} ще є працівники") from error
 
     # ---------- employees: CRUD ----------
-    def hire(self, personnel_number: str, full_name: str, position: str,
-             salary: Decimal | str | int, department_code: str,
-             hire_date: date | None = None) -> Employee:
+    def hire(
+        self,
+        personnel_number: str,
+        full_name: str,
+        position: str,
+        salary: Decimal | str | int,
+        department_code: str,
+        hire_date: date | None = None,
+    ) -> Employee:
         number = personnel_number.strip().upper()
         if not PERSONNEL_NUMBER_RE.fullmatch(number):
             raise HRError(f"Некоректний табельний номер: {personnel_number!r}")
@@ -70,10 +76,16 @@ class HRService:
         cents = self._salary(salary)
         with transaction(self.session):
             department = self.get_department(department_code)
-            return self.employees.add(Employee(
-                personnel_number=number, full_name=" ".join(full_name.split()),
-                position=position.strip(), salary_cents=cents,
-                department_id=department.id, hire_date=hire_date))
+            return self.employees.add(
+                Employee(
+                    personnel_number=number,
+                    full_name=" ".join(full_name.split()),
+                    position=position.strip(),
+                    salary_cents=cents,
+                    department_id=department.id,
+                    hire_date=hire_date,
+                )
+            )
 
     def get_employee(self, personnel_number: str) -> Employee:
         employee = self.employees.get_by_number(personnel_number)
@@ -137,11 +149,14 @@ class HRService:
                 # номер читаємо до flush: після невдалого flush об'єкти сесії недоступні
                 number = employee.personnel_number
                 employee.salary_cents = int(
-                    (employee.salary_cents * factor).quantize(Decimal("1"), ROUND_HALF_UP))
+                    (employee.salary_cents * factor).quantize(Decimal("1"), ROUND_HALF_UP)
+                )
                 try:
                     self.session.flush()  # UPDATE; the database checks the salary range
                 except IntegrityError as error:
-                    raise InvalidSalaryError(f"Нова зарплата {number} перевищує максимум") from error
+                    raise InvalidSalaryError(
+                        f"Нова зарплата {number} перевищує максимум"
+                    ) from error
             return len(employees)
 
     # ---------- reports ----------
@@ -156,8 +171,10 @@ class HRService:
         return self.employees.highest_paid(self._department_id(department_code))
 
     def department_stats(self) -> list[tuple[str, str, int, Decimal, Decimal, Decimal]]:
-        return [(code, name, count, from_cents(total), from_cents(round(avg)), from_cents(top))
-                for code, name, count, total, avg, top in self.employees.stats_by_department()]
+        return [
+            (code, name, count, from_cents(total), from_cents(round(avg)), from_cents(top))
+            for code, name, count, total, avg, top in self.employees.stats_by_department()
+        ]
 
     # ---------- access by primary key (REST resources use ids) ----------
     def get_department_by_id(self, department_id: int) -> Department:
@@ -175,10 +192,16 @@ class HRService:
     def list_departments(self) -> list[Department]:
         return self.departments.get_all()
 
-    def update_employee(self, employee_id: int, *, full_name: str | None = None,
-                        position: str | None = None, salary: Decimal | str | int | None = None,
-                        department_id: int | None = None,
-                        hire_date: date | None = None) -> Employee:
+    def update_employee(
+        self,
+        employee_id: int,
+        *,
+        full_name: str | None = None,
+        position: str | None = None,
+        salary: Decimal | str | int | None = None,
+        department_id: int | None = None,
+        hire_date: date | None = None,
+    ) -> Employee:
         """Partial update (PATCH): only the given fields change, all in one transaction."""
         if full_name is not None and not full_name.strip():
             raise HRError("ПІБ не може бути порожнім")
@@ -205,9 +228,13 @@ class HRService:
         count, total, average, low, high = self.employees.salary_stats(department.id)
         top = self.employees.highest_paid(department.id)
         return {
-            "department_id": department.id, "code": department.code, "name": department.name,
-            "employees": count, "payroll": from_cents(total),
-            "average_salary": from_cents(round(average)), "min_salary": from_cents(low),
+            "department_id": department.id,
+            "code": department.code,
+            "name": department.name,
+            "employees": count,
+            "payroll": from_cents(total),
+            "average_salary": from_cents(round(average)),
+            "min_salary": from_cents(low),
             "max_salary": from_cents(high),
             "highest_paid": top.personnel_number if top is not None else None,
         }
